@@ -21,14 +21,14 @@ const POINTS_COMMAND = {
       name: 'user',
       description: 'Who will be affected',
       required: true,
-      autocomplete: true
+      autocomplete: false
     },
     {
       type: 3,
       name: 'reason',
       description: 'Why you are adding or removing points',
       required: false,
-      autocomplete: true,
+      autocomplete: false,
       max_length: 255
     },
   ],
@@ -56,7 +56,7 @@ const GROUP_COMMAND = {
               name: 'group_name',
               description: 'The group to switch to',
               required: true,
-              autocomplete: true,
+              autocomplete: false,
               max_length: 255
             },
           ],
@@ -71,7 +71,7 @@ const GROUP_COMMAND = {
               name: 'group_name',
               description: 'The group to switch to',
               required: true,
-              autocomplete: true,
+              autocomplete: false,
               max_length: 255
             },
           ],
@@ -88,7 +88,7 @@ const GROUP_COMMAND = {
           name: 'name',
           description: 'the group\'s name',
           required: true,
-          autocomplete: true,
+          autocomplete: false,
           max_length: 30
         },
         {
@@ -96,7 +96,7 @@ const GROUP_COMMAND = {
           name: 'password',
           description: 'the group\'s password',
           required: true,
-          autocomplete: true,
+          autocomplete: false,
           max_length: 20
         },
       ],
@@ -111,7 +111,7 @@ const GROUP_COMMAND = {
           name: 'id',
           description: 'the group\'s id',
           required: true,
-          autocomplete: true,
+          autocomplete: false,
           max_length: 36
         },
         {
@@ -119,7 +119,7 @@ const GROUP_COMMAND = {
           name: 'password',
           description: 'the group\'s password',
           required: true,
-          autocomplete: true,
+          autocomplete: false,
           max_length: 20
         },  
       ],
@@ -131,18 +131,10 @@ const GROUP_COMMAND = {
       options: [
         {
           type: 3,
-          name: 'id',
-          description: 'the group\'s id',
-          required: false,
-          autocomplete: true,
-          max_length: 36
-        },
-        {
-          type: 3,
           name: 'password',
           description: 'the group\'s password',
           required: true,
-          autocomplete: true,
+          autocomplete: false,
           max_length: 20
         },
         {
@@ -150,7 +142,15 @@ const GROUP_COMMAND = {
           name: 'user',
           description: 'Who will be kicked',
           required: true,
-          autocomplete: true
+          autocomplete: false
+        },
+        {
+          type: 3,
+          name: 'id',
+          description: 'the group\'s id',
+          required: false,
+          autocomplete: false,
+          max_length: 36
         },
       ],
       type: 1,
@@ -182,7 +182,7 @@ const SCORE_COMMAND = {
           name: 'user',
           description: 'Whose score are you getting (leave empty for yourself)',
           required: false,
-          autocomplete: true
+          autocomplete: false
         }
       ],
       type: 1,
@@ -216,7 +216,7 @@ const INFO_COMMAND = {
               name: 'user',
               description: 'Whose transactions are you getting (leave empty for yourself)',
               required: false,
-              autocomplete: true
+              autocomplete: false
             }
           ],
           type: 1,

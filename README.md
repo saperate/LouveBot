@@ -9,13 +9,13 @@ Below is a basic overview of the project structure:
 
 ```
 ├── examples    -> short, feature-specific sample apps
-│   ├── app.js  -> finished app.js code
+│   ├── app.ys  -> finished app.ys code
 │   ├── button.js
 │   ├── command.js
 │   ├── modal.js
 │   ├── selectMenu.js
 ├── .env.sample -> sample .env file
-├── app.js      -> main entrypoint for app
+├── app.ys      -> main entrypoint for app
 ├── commands.js -> slash command payloads + helpers
 ├── game.js     -> logic specific to RPS
 ├── utils.js    -> utility functions and enums
@@ -66,12 +66,12 @@ npm run register
 After your credentials are added, go ahead and run the app:
 
 ```
-node app.js
+node app.ys
 ```
 
 > ⚙️ A package [like `nodemon`](https://github.com/remy/nodemon), which watches for local changes and restarts your app, may be helpful while locally developing.
 
-If you aren't following the [getting started guide](https://discord.com/developers/docs/getting-started), you can move the contents of `examples/app.js` (the finished `app.js` file) to the top-level `app.js`.
+If you aren't following the [getting started guide](https://discord.com/developers/docs/getting-started), you can move the contents of `examples/app.ys` (the finished `app.ys` file) to the top-level `app.ys`.
 
 ### Set up interactivity
 
