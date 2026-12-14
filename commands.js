@@ -165,6 +165,7 @@ const GROUP_COMMAND = {
 const REGISTER_USER_COMMAND = {
   name: 'register',
   description: 'Register yourself into the database! (The only collected data is what directly concerns the points)',
+  contexts: [0, 1, 2],
   type: 1,
 };
 

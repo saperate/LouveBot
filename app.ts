@@ -1,9 +1,10 @@
 import 'dotenv/config';
 import {Client, EmbedBuilder, Events, GatewayIntentBits} from 'discord.js';
 import {ChatInputCommandInteraction} from "discord.js";
-import e from "express";
 
-const base_url = "https://louve.saperate.workers.dev/api/"
+//const base_url = "https://louve.saperate.workers.dev/api/"
+const base_url = "http://127.0.0.1:8787/api/" //Testing api url
+
 const base_header = {
     "Authorization" : 'Bearer ' + process.env.API_KEY,
     "Content-Type": "application/json",
@@ -47,7 +48,7 @@ client.on(Events.InteractionCreate, async interaction => {
             await on_group_command(interaction, author_id);
             break;
         case "register":
-            await on_register_user_command(interaction);
+            await on_register_user_command(interaction, author_id);
             break;
         case "score":
             await on_score_command(interaction, author_id);
@@ -65,10 +66,12 @@ client.login(process.env.DISCORD_TOKEN);
 async function on_points_command(interaction: ChatInputCommandInteraction, author_id : string) {
     await interaction.reply("Processing...")
     
-    let other_user = interaction.options.getUser("user_id");
-    let user_id = get_user_id_from_discord_id(other_user?.id)
-    if(user_id == undefined){
-        await interaction.editReply("The user your mentioned does not seem to be registered!")
+    let group_id = await get_user_active_group(author_id)
+    
+    let other_user = interaction.options.getUser("user");
+    let user_id = await get_user_id_from_discord_id(other_user?.id)
+    if(user_id == undefined || group_id == undefined){
+        await interaction.editReply("The user your mentioned was not registered or you are not part of a group!")
         return
     }
     
@@ -78,12 +81,12 @@ async function on_points_command(interaction: ChatInputCommandInteraction, autho
         reason = ""
     }
     
-    const res = await fetch(base_url + "create_transaction", {
+    const res = await fetch(base_url + "create_transaction", { // TODO make it so author cannot be user
         method : "POST",
         credentials: "include",
         headers: base_header,
         body : JSON.stringify({
-            "group_id" : get_user_active_group(author_id),
+            "group_id" : group_id,
             "user_id" : user_id,
             "author_id" : author_id,
             "reason" : reason,
@@ -92,20 +95,25 @@ async function on_points_command(interaction: ChatInputCommandInteraction, autho
     })
     
     if(res.status != 200){
-        await interaction.editReply(res.statusText)
+        await interaction.editReply((await res.json()).error + ": " + res.statusText)
         return
     }
     
     const {new_score, group_name, transaction_id} = await res.json()
 
+    if(reason == ""){
+        reason = "No reason provided"
+    }
     const embed = new EmbedBuilder()
-        .setColor(0xFFFFFF)
+        .setColor(0xAAAAAA)
         .setTitle('Points updated!')
-        .setDescription(other_user?.displayName + "\'s score is now: " + new_score)
+        .setDescription("## " + interaction.user?.displayName + " has changed " + other_user?.displayName + "\'s score in " + group_name + "!")
         .addFields(
-            { name: 'Group',  value: group_name, inline: true},
+            { name: '\u200B', value: '\u200B' },
             { name: 'Amount',  value: amount + " points", inline: true},
-            { name: 'Reason', value: reason, inline: false}
+            { name: 'New score',  value: new_score + " points", inline: true},
+            { name: 'Reason',  value: reason, inline: false},
+            { name: '\u200B', value: '\u200B' },
         )
         .setTimestamp()
         .setFooter({ text: 'transaction_id : ' + transaction_id });
@@ -113,19 +121,328 @@ async function on_points_command(interaction: ChatInputCommandInteraction, autho
 }
 
 async function on_group_command(interaction: ChatInputCommandInteraction, author_id : string) {
-
+    switch (interaction.options.getSubcommand()){
+        case "switch" : 
+            await on_group_switch_subcommand(interaction, author_id);
+            break
+        case "create" :
+            await on_group_create_subcommand(interaction, author_id);
+            break
+        case "join" :
+            await on_group_join_subcommand(interaction, author_id);
+            break
+        case "kick" :
+            await on_group_kick_subcommand(interaction, author_id);
+            break
+        default :
+            return
+    }
 }
 
-async function on_register_user_command(interaction: ChatInputCommandInteraction) {
+async function on_group_switch_subcommand(interaction: ChatInputCommandInteraction, author_id : string){
+    interaction.reply("Not implemented yet!")
+}
+
+async function on_group_create_subcommand(interaction: ChatInputCommandInteraction, author_id : string){
+    await interaction.reply("Processing...")
+
+    let group_name = interaction.options.getString("name")
+    let group_password = interaction.options.getString("password")
+
+    const res = await fetch(base_url + "create_group", {
+        method : "POST",
+        credentials: "include",
+        headers: base_header,
+        body : JSON.stringify({
+            "group_name" : group_name,
+            "group_password" : group_password,
+            "author_id" : author_id,
+        })
+    })
+
+    if(res.status != 200){
+        await interaction.editReply((await res.json()).error + ": " + res.statusText)
+        return
+    }
+
+    const {group_id} = await res.json()
+
+    const link_res = await fetch(base_url + "discord/set_user_default_group", {
+        method : "POST",
+        credentials: "include",
+        headers: base_header,
+        body : JSON.stringify({
+            "group_id" : group_id,
+            "discord_id" : interaction.user.id,
+            "author_id" : author_id,
+        })
+    })
+    discord_link_cache.set(interaction.user.id, {user_id : author_id, default_group_id : group_id})
+    users_active_groups.set(author_id, group_id)
     
+    if(link_res.status != 200){
+        await interaction.editReply((await res.json()).error + ": " + res.statusText)
+        return
+    }
+
+    const embed = new EmbedBuilder()
+        .setColor(0xAAAAAA)
+        .setTitle('Group created!')
+        .setDescription("## " + "Welcome to the world, " + group_name + " :D")
+        .setTimestamp()
+        .setFooter({ text: 'group_id : ' + group_id });
+    await interaction.editReply({content: null, embeds: [embed]})
+}
+
+async function on_group_join_subcommand(interaction: ChatInputCommandInteraction, author_id : string){
+    await interaction.reply("Processing...")
+
+    let group_id = interaction.options.getString("id")
+    let group_password = interaction.options.getString("password")
+    if(group_id == null){
+        await interaction.editReply("group_id was wrong or empty!")
+        return
+    }
+
+    const res = await fetch(base_url + "add_user_to_group", {
+        method : "POST",
+        credentials: "include",
+        headers: base_header,
+        body : JSON.stringify({
+            "group_id" : group_id,
+            "group_password" : group_password,
+            "user_id" : author_id,
+            "author_id" : author_id,
+        })
+    })
+
+    if(res.status != 200){
+        await interaction.editReply((await res.json()).error + ": " + res.statusText)
+        return
+    }
+
+    const {group_name} = await res.json()
+
+    const link_res = await fetch(base_url + "discord/set_user_default_group", {
+        method : "POST",
+        credentials: "include",
+        headers: base_header,
+        body : JSON.stringify({
+            "group_id" : group_id,
+            "discord_id" : interaction.user.id,
+            "author_id" : author_id,
+        })
+    })
+    discord_link_cache.set(interaction.user.id, {user_id : author_id, default_group_id : group_id})
+    users_active_groups.set(author_id, group_id)
+
+    if(link_res.status != 200){
+        await interaction.editReply((await res.json()).error + ": " + res.statusText)
+        return
+    }
+
+    const embed = new EmbedBuilder()
+        .setColor(0x00FF00)
+        .setTitle('Joined group!')
+        .setDescription("## " + "Welcome to "+ group_name +", " + interaction.user.displayName + " :D")
+        .setTimestamp()
+        .setFooter({ text: 'group_id : ' + group_id });
+    await interaction.editReply({content: null, embeds: [embed]})
+}
+
+async function on_group_kick_subcommand(interaction: ChatInputCommandInteraction, author_id : string){
+    await interaction.reply("Processing...")
+
+    let group_id = await get_user_active_group(author_id)
+    let group_password = interaction.options.getString("password")
+    if(group_id == null){
+        await interaction.editReply("group_id was wrong or empty!")
+        return
+    }
+
+    let other_user = interaction.options.getUser("user");
+    let user_id = await get_user_id_from_discord_id(other_user?.id)
+    if(user_id == undefined){
+        await interaction.editReply("The user your mentioned was not registered!")
+        return
+    }
+
+    const res = await fetch(base_url + "kick_user_from_group", {
+        method : "POST",
+        credentials: "include",
+        headers: base_header,
+        body : JSON.stringify({
+            "group_id" : group_id,
+            "group_password" : group_password,
+            "user_id" : user_id,
+            "author_id" : author_id,
+        })
+    })
+
+    if(res.status != 200){
+        await interaction.editReply((await res.json()).error + ": " + res.statusText)
+        return
+    }
+
+    if(discord_link_cache.get(user_id)?.default_group_id == group_id) { // We know its loaded cause we just looked it up
+        const link_res = await fetch(base_url + "discord/set_user_default_group", {
+            method: "POST",
+            credentials: "include",
+            headers: base_header,
+            body: JSON.stringify({
+                "group_id": group_id,
+                "discord_id": interaction.user.id,
+                "author_id": author_id,
+            })
+        })
+        discord_link_cache.set(interaction.user.id, {user_id: author_id, default_group_id: group_id})
+        users_active_groups.set(author_id, group_id)
+        
+        if(link_res.status != 200){
+            await interaction.editReply((await res.json()).error + ": " + res.statusText)
+            return
+        }
+    }
+
+    const embed = new EmbedBuilder()
+        .setColor(0xFF0000)
+        .setTitle('Kicked user from group')
+        .setDescription("## " + "Goodbye " + interaction.user.displayName)
+        .setTimestamp()
+        .setFooter({ text: 'group_id : ' + group_id });
+    await interaction.editReply({content: null, embeds: [embed]})
+}
+
+async function on_register_user_command(interaction: ChatInputCommandInteraction, author_id : string | undefined) {
+    await interaction.reply("Processing...")
+    if(author_id != undefined){
+        await interaction.editReply("You were already registered! Louve user_id: " + author_id)
+        return
+    }
+    
+    const res = await fetch(base_url + "create_user", {
+        method : "POST",
+        credentials: "include",
+        headers: base_header,
+        body : JSON.stringify({
+            "display_name" : interaction.user.username,
+            "discord_id" : interaction.user.id
+        })
+    })
+    let data = await res.json()
+    if(res.status != 200){
+        await interaction.editReply("There was an error in your account registration")
+        console.log(res)
+        console.log(data)
+    }
+    let {user_id} = data
+    await interaction.editReply("Your account was successfully registered! User_id: " + user_id)
 }
 
 async function on_score_command(interaction: ChatInputCommandInteraction, author_id : string) {
+    switch (interaction.options.getSubcommand()){
+        case "user" :
+            await on_score_user_subcommand(interaction, author_id);
+            break
+        case "group" :
+            await on_score_group_subcommand(interaction, author_id);
+            break
+        default :
+            return
+    }
+}
 
+async function on_score_user_subcommand(interaction: ChatInputCommandInteraction, author_id : string){
+    await interaction.reply("Processing...")
+    
+    let group_id = await get_user_active_group(author_id)
+    if(group_id == null){
+        await interaction.editReply("group_id was wrong or empty!")
+        return
+    }
+
+    let other_user = interaction.options.getUser("user");
+    if(other_user == null){
+        other_user = interaction.user
+    }
+    let user_id = await get_user_id_from_discord_id(other_user?.id)
+    if(user_id == undefined){
+        await interaction.editReply("The user your mentioned was not registered!")
+        return
+    }
+
+    const res = await fetch(base_url + "get_user_score", {
+        method : "POST",
+        credentials: "include",
+        headers: base_header,
+        body : JSON.stringify({
+            "group_id" : group_id,
+            "user_id" : user_id,
+            "author_id" : author_id
+        })
+    })
+    if(res.status != 200){
+        await interaction.editReply((await res.json()).error + ": " + res.statusText)
+        return
+    }
+    const {score} = await res.json()
+
+    const embed = new EmbedBuilder()
+        .setColor(0xAAAAAA)
+        .setTitle(other_user?.displayName + '\'s score')
+        .setDescription("## " + score + " points! ")
+        .setTimestamp()
+        .setFooter({ text: 'user_id : ' + user_id });
+    await interaction.editReply({content: null, embeds: [embed]})
+}
+
+async function on_score_group_subcommand(interaction: ChatInputCommandInteraction, author_id : string){
+    await interaction.reply("Processing...")
+
+    let group_id = await get_user_active_group(author_id)
+    if(group_id == null){
+        await interaction.editReply("group_id was wrong or empty!")
+        return
+    }
+
+    const res = await fetch(base_url + "get_group_info", {
+        method : "POST",
+        credentials: "include",
+        headers: base_header,
+        body : JSON.stringify({
+            "group_id" : group_id,
+            "author_id" : author_id
+        })
+    })
+    if(res.status != 200){
+        await interaction.editReply((await res.json()).error + ": " + res.statusText)
+        return
+    }
+    let {group} = await res.json()
+    
+    let {group_name, scores} = group
+    scores = JSON.parse(scores)
+    
+    let fields = []
+    fields.push({ name: '\u200B', value: '\u200B' })
+    for (let id in scores){
+        let display_name = await get_display_name_from_user_id(id)
+        fields.push({name : String(display_name == undefined ? id : display_name), value: String(scores[id]), inline: true})
+    }
+    fields.push({ name: '\u200B', value: '\u200B' })
+    
+    const embed = new EmbedBuilder()
+        .setColor(0xAAAAAA)
+        .setTitle(group_name + '\'s scores')
+        .setDescription("test")
+        .addFields(fields)
+        .setTimestamp()
+        .setFooter({ text: 'group_id : ' + group_id });
+    await interaction.editReply({content: null, embeds: [embed]})
 }
 
 async function on_info_command(interaction: ChatInputCommandInteraction, author_id : string) {
-
+    interaction.reply("Not implemented yet!")
 }
 
 async function get_user_id_from_discord_id(discord_id : string | undefined) {
@@ -136,7 +453,6 @@ async function get_user_id_from_discord_id(discord_id : string | undefined) {
     if(discord_link_cache.has(discord_id)){
         return discord_link_cache.get(discord_id)?.user_id;
     }
-
     //It isn't in cache, find it and add it to the cache
     const res = await fetch(base_url + "discord/get_link_user_info", {
         method : "POST",
@@ -147,7 +463,8 @@ async function get_user_id_from_discord_id(discord_id : string | undefined) {
         })
     })
 
-    if(res.status != 200){
+    if(res.status != 200){ // This mostly just happens if the user did not have an account
+        console.log(await res.json())
         return undefined
     }
     let {user_id, default_group_id} = await res.json()
@@ -161,6 +478,7 @@ async function get_user_id_from_discord_id(discord_id : string | undefined) {
 
 // Returns the user's temporary active group, or if it doesn't exist, the user's default group
 async function get_user_active_group(user_id : string){
+    
     if(users_active_groups.has(user_id)){
         return users_active_groups.get(user_id)
     }
@@ -168,9 +486,29 @@ async function get_user_active_group(user_id : string){
     //The user had no active group, send the default group back and set it as active
      for(let link of discord_link_cache.values()){
          if(link.user_id == user_id){
+             if(link.default_group_id == null){
+                 return undefined
+             }
              users_active_groups.set(user_id, link.default_group_id)
              return link.default_group_id
          }
      }
-     throw new Error("Tried to get user active group whilst user cache got cleared!")
+     return undefined
+}
+
+async function get_display_name_from_user_id(user_id :string){
+    const res = await fetch(base_url + "get_user_info", {
+        method : "POST",
+        credentials: "include",
+        headers: base_header,
+        body : JSON.stringify({
+            "user_id" : user_id,
+            "author_id" : user_id
+        })
+    })
+    if(res.status != 200){
+        console.log(await res.json())
+        return undefined
+    }
+    return (await res.json()).user.display_name
 }
