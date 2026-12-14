@@ -37,7 +37,7 @@ const POINTS_COMMAND = {
   contexts: [0, 1, 2],
 };
 
-// Gets the specified user's score
+
 const GROUP_COMMAND = {
   name: 'group',
   description: 'Various commands for groups',
@@ -55,7 +55,7 @@ const GROUP_COMMAND = {
               type: 3,
               name: 'group_name',
               description: 'The group to switch to',
-              required: false,
+              required: true,
               autocomplete: true,
               max_length: 255
             },
@@ -70,7 +70,7 @@ const GROUP_COMMAND = {
               type: 3,
               name: 'group_name',
               description: 'The group to switch to',
-              required: false,
+              required: true,
               autocomplete: true,
               max_length: 255
             },
@@ -82,16 +82,77 @@ const GROUP_COMMAND = {
     {
       name: 'create',
       description: 'Creates a new group!',
+      options: [
+        {
+          type: 3,
+          name: 'name',
+          description: 'the group\'s name',
+          required: true,
+          autocomplete: true,
+          max_length: 30
+        },
+        {
+          type: 3,
+          name: 'password',
+          description: 'the group\'s password',
+          required: true,
+          autocomplete: true,
+          max_length: 20
+        },
+      ],
       type: 1,
     },
     {
       name: 'join',
       description: 'Join a group!',
+      options: [
+        {
+          type: 3,
+          name: 'id',
+          description: 'the group\'s id',
+          required: true,
+          autocomplete: true,
+          max_length: 36
+        },
+        {
+          type: 3,
+          name: 'password',
+          description: 'the group\'s password',
+          required: true,
+          autocomplete: true,
+          max_length: 20
+        },  
+      ],
       type: 1,
     },
     {
       name: 'kick',
-      description: 'Kick a user from your active group!',
+      description: 'Kick a user from your active (or a specified) group',
+      options: [
+        {
+          type: 3,
+          name: 'id',
+          description: 'the group\'s id',
+          required: false,
+          autocomplete: true,
+          max_length: 36
+        },
+        {
+          type: 3,
+          name: 'password',
+          description: 'the group\'s password',
+          required: true,
+          autocomplete: true,
+          max_length: 20
+        },
+        {
+          type: 6,
+          name: 'user',
+          description: 'Who will be kicked',
+          required: true,
+          autocomplete: true
+        },
+      ],
       type: 1,
     }
   ],
