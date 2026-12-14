@@ -2,8 +2,8 @@ import 'dotenv/config';
 import {Client, EmbedBuilder, Events, GatewayIntentBits} from 'discord.js';
 import {ChatInputCommandInteraction} from "discord.js";
 
-//const base_url = "https://louve.saperate.workers.dev/api/"
-const base_url = "http://127.0.0.1:8787/api/" //Testing api url
+const base_url = "https://louve.saperate.workers.dev/api/"
+//const base_url = "http://127.0.0.1:8787/api/" //Testing api url
 
 const base_header = {
     "Authorization" : 'Bearer ' + process.env.API_KEY,
