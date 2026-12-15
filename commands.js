@@ -230,8 +230,8 @@ const INFO_COMMAND = {
       ],
     },
     {
-      name: 'group',
-      description: 'Get your active group\'s info',
+      name: 'user',
+      description: 'Get your user info',
       type: 1,
     }
   ],

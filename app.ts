@@ -2,8 +2,8 @@ import 'dotenv/config';
 import {Client, EmbedBuilder, Events, GatewayIntentBits} from 'discord.js';
 import {ChatInputCommandInteraction} from "discord.js";
 
-const base_url = "https://louve.saperate.workers.dev/api/"
-//const base_url = "http://127.0.0.1:8787/api/" //Testing api url
+//const base_url = "https://louve.saperate.workers.dev/api/"
+const base_url = "http://127.0.0.1:8787/api/" //Testing api url
 
 const base_header = {
     "Authorization" : 'Bearer ' + process.env.API_KEY,
@@ -140,7 +140,7 @@ async function on_group_command(interaction: ChatInputCommandInteraction, author
 }
 
 async function on_group_switch_subcommand(interaction: ChatInputCommandInteraction, author_id : string){
-    interaction.reply("Not implemented yet!")
+    interaction.reply("Not implemented yet!") //TODO implement
 }
 
 async function on_group_create_subcommand(interaction: ChatInputCommandInteraction, author_id : string){
@@ -434,7 +434,7 @@ async function on_score_group_subcommand(interaction: ChatInputCommandInteractio
     const embed = new EmbedBuilder()
         .setColor(0xAAAAAA)
         .setTitle(group_name + '\'s scores')
-        .setDescription("test")
+        .setDescription(" ")
         .addFields(fields)
         .setTimestamp()
         .setFooter({ text: 'group_id : ' + group_id });
@@ -442,7 +442,81 @@ async function on_score_group_subcommand(interaction: ChatInputCommandInteractio
 }
 
 async function on_info_command(interaction: ChatInputCommandInteraction, author_id : string) {
-    interaction.reply("Not implemented yet!")
+    switch (interaction.options.getSubcommandGroup()){
+        case "transactions" :
+            await on_score_user_subcommand(interaction, author_id);
+            break
+    }
+    switch (interaction.options.getSubcommand()){
+        case "user" :
+            await on_info_user_subcommand(interaction, author_id);
+            break
+        default:
+            return
+    }
+}
+
+async function on_info_transactions_subcommand_group(interaction: ChatInputCommandInteraction, author_id : string) {
+    switch (interaction.options.getSubcommand()){
+        case "user" :
+            await on_info_transactions_user_subcommand(interaction, author_id);
+            break
+        case "group" :
+            await on_info_transactions_group_subcommand(interaction, author_id);
+            break
+        default:
+            return
+    }
+}
+
+async function on_info_transactions_user_subcommand(interaction: ChatInputCommandInteraction, author_id : string) {
+
+}
+
+async function on_info_transactions_group_subcommand(interaction: ChatInputCommandInteraction, author_id : string) {
+
+}
+
+async function on_info_user_subcommand(interaction: ChatInputCommandInteraction, author_id : string) {
+    await interaction.reply("Processing...")
+    
+    const res = await fetch(base_url + "get_user_info", {
+        method : "POST",
+        credentials: "include",
+        headers: base_header,
+        body : JSON.stringify({
+            "user_id" : author_id,
+            "author_id" : author_id
+        })
+    })
+    
+    if(res.status != 200){
+        await interaction.editReply((await res.json()).error + ": " + res.statusText)
+        return
+    }
+    let {user} = await res.json()
+    let {created_at, groups} = user
+    groups = JSON.parse(groups)
+    
+
+    let fields = []
+    fields.push({ name: '\u200B', value: '\u200B' })
+    fields.push({ name: 'Groups:', value: " " })
+    for (let group_name in groups){
+        fields.push({name : String(group_name), value: String(groups[group_name]), inline: true})
+    }
+    fields.push({ name: '\u200B', value: '\u200B' })
+    fields.push({name: "Account creation date", value: String(created_at)})
+    fields.push({ name: '\u200B', value: '\u200B' })
+
+    const embed = new EmbedBuilder()
+        .setColor(0xAAAAAA)
+        .setTitle(interaction.user.displayName + '\'s info')
+        .setDescription(" ")
+        .addFields(fields)
+        .setTimestamp()
+        .setFooter({ text: 'user_id : ' + author_id });
+    await interaction.editReply({content: null, embeds: [embed]})
 }
 
 async function get_user_id_from_discord_id(discord_id : string | undefined) {
