@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import {Client, EmbedBuilder, Events, GatewayIntentBits} from 'discord.js';
 import {ChatInputCommandInteraction} from "discord.js";
-import {CronJob} from "cron";
 
 const base_url = "https://louve.saperate.workers.dev/api/"
 //const base_url = "http://127.0.0.1:8787/api/" //Testing api url
@@ -841,8 +840,5 @@ function clear_active_groups() {
         users_active_groups.set(entry[0], {group_id: group.group_id, destroy_on_next: true})
     }
 }
-
-const clear_active_groups_job = new CronJob("0 */2 * * *", async () => {
-    clear_active_groups()
-})
-clear_active_groups_job.start()
+const clear_interval = 5400000; // 1.5 hours in millis
+setInterval(clear_active_groups, clear_interval);
