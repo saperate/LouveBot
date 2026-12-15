@@ -48,7 +48,7 @@ const GROUP_COMMAND = {
       type: 2,
       options: [
         {
-          name: 'group',
+          name: 'temp',
           description: 'Temporarily switch to another group', //TODO clear groups after 3 hours
           options: [
             {
@@ -218,13 +218,31 @@ const INFO_COMMAND = {
               description: 'Whose transactions are you getting (leave empty for yourself)',
               required: false,
               autocomplete: false
-            }
+            },
+            {
+              type: 4,
+              name: 'amount',
+              description: 'Amount of transactions to get',
+              required: false,
+              min_value: 1,
+              max_value: 5
+            },
           ],
           type: 1,
         },
         {
           name: 'group',
           description: 'Get transactions for your active group',
+          options: [
+            {
+              type: 4,
+              name: 'amount',
+              description: 'Amount of transactions to get',
+              required: false,
+              min_value: 1,
+              max_value: 5
+            },  
+          ],
           type: 1,
         }
       ],
