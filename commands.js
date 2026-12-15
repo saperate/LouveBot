@@ -49,7 +49,7 @@ const GROUP_COMMAND = {
       options: [
         {
           name: 'temp',
-          description: 'Temporarily switch to another group', //TODO clear groups after 3 hours
+          description: 'Temporarily switch to another group',
           options: [
             {
               type: 3,

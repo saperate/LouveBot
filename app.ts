@@ -20,11 +20,14 @@ interface LinkCache {
 }
 let discord_link_cache : Map<string, LinkCache> = new Map<string, LinkCache>()
 
-// A map linking user ids to their active groups. If a user is not in this map,
-// the group used should be the default set in LinkCache
-// TODO Reset every 3 hours
-let users_active_groups : Map<string, string> = new Map<string, string>()
-
+interface ActiveGroup {
+    group_id: string;
+    destroy_on_next: boolean; //True if the next time the system clears active groups, this will be cleared
+}
+// A map linking user ids to their active groups.
+// If a user is not in this map, the group used should be the default set in LinkCache.
+// Starts off with destroy_on_next at false. after 1.5 hours, it is set to true. After an additional 1.5h it is cleared
+let users_active_groups : Map<string, ActiveGroup> = new Map<string, ActiveGroup>()
 
 client.on(Events.ClientReady, readyClient => {
     console.log(`Logged in as ${readyClient.user.tag}!`);
@@ -121,10 +124,12 @@ async function on_points_command(interaction: ChatInputCommandInteraction, autho
 }
 
 async function on_group_command(interaction: ChatInputCommandInteraction, author_id : string) {
+    switch (interaction.options.getSubcommandGroup()){
+        case "switch" :
+            await on_group_switch_subcommand_group(interaction, author_id);
+            return
+    }
     switch (interaction.options.getSubcommand()){
-        case "switch" : 
-            await on_group_switch_subcommand(interaction, author_id);
-            break
         case "create" :
             await on_group_create_subcommand(interaction, author_id);
             break
@@ -139,8 +144,76 @@ async function on_group_command(interaction: ChatInputCommandInteraction, author
     }
 }
 
-async function on_group_switch_subcommand(interaction: ChatInputCommandInteraction, author_id : string){
-    interaction.reply("Not implemented yet!") //TODO implement
+async function on_group_switch_subcommand_group(interaction: ChatInputCommandInteraction, author_id : string){
+    switch (interaction.options.getSubcommand()){
+        case "temp" :
+            await on_group_switch_temp_command(interaction, author_id);
+            break
+        case "default" :
+            await on_group_switch_default_command(interaction, author_id);
+            break
+        default :
+            return
+    }
+}
+
+async function on_group_switch_temp_command(interaction: ChatInputCommandInteraction, author_id : string){
+    await interaction.reply("Processing...")
+    
+    let group_name = interaction.options.getString("group_name") + ""
+    let group_id = await get_group_id_from_name(author_id, group_name)
+    
+    if(group_id == undefined){
+        await interaction.editReply("Cannot switch to group '" + group_name + "', Group not found")
+        return
+    }
+    
+    users_active_groups.set(author_id, {group_id: group_id, destroy_on_next: false})
+    const embed = new EmbedBuilder()
+        .setColor(0xAAAAAA)
+        .setTitle('Switched groups!')
+        .setDescription("## " + "Your group was temporarily switched to " + group_name)
+        .setTimestamp()
+        .setFooter({ text: 'group_id : ' + group_id });
+    await interaction.editReply({content: null, embeds: [embed]})
+}
+
+async function on_group_switch_default_command(interaction: ChatInputCommandInteraction, author_id : string){
+    await interaction.reply("Processing...")
+
+    let group_name = interaction.options.getString("group_name") + ""
+    let group_id = await get_group_id_from_name(author_id, group_name)
+
+    if(group_id == undefined){
+        await interaction.editReply("Cannot switch to group '" + group_name + "', Group not found")
+        return
+    }
+
+    discord_link_cache.set(interaction.user.id, {user_id: author_id, default_group_id: group_id})
+    users_active_groups.set(author_id, {group_id: group_id, destroy_on_next: false})
+    
+    const res = await fetch(base_url + "discord/set_user_default_group", {
+        method : "POST",
+        credentials: "include",
+        headers: base_header,
+        body : JSON.stringify({
+            "discord_id" : interaction.user.id,
+            "group_id" : group_id,
+            "author_id" : author_id,
+        })
+    })
+
+    if(res.status != 200){
+        await interaction.editReply((await res.json()).error + ": " + res.statusText)
+        return
+    }
+    const embed = new EmbedBuilder()
+        .setColor(0xAAAAAA)
+        .setTitle('Default group switched!')
+        .setDescription("## " + "Your default group was switched to " + group_name)
+        .setTimestamp()
+        .setFooter({ text: 'group_id : ' + group_id });
+    await interaction.editReply({content: null, embeds: [embed]})
 }
 
 async function on_group_create_subcommand(interaction: ChatInputCommandInteraction, author_id : string){
@@ -167,22 +240,24 @@ async function on_group_create_subcommand(interaction: ChatInputCommandInteracti
 
     const {group_id} = await res.json()
 
-    const link_res = await fetch(base_url + "discord/set_user_default_group", {
-        method : "POST",
-        credentials: "include",
-        headers: base_header,
-        body : JSON.stringify({
-            "group_id" : group_id,
-            "discord_id" : interaction.user.id,
-            "author_id" : author_id,
+    if(await get_user_active_group(author_id) == undefined){
+        const link_res = await fetch(base_url + "discord/set_user_default_group", {
+            method : "POST",
+            credentials: "include",
+            headers: base_header,
+            body : JSON.stringify({
+                "group_id" : group_id,
+                "discord_id" : interaction.user.id,
+                "author_id" : author_id,
+            })
         })
-    })
-    discord_link_cache.set(interaction.user.id, {user_id : author_id, default_group_id : group_id})
-    users_active_groups.set(author_id, group_id)
-    
-    if(link_res.status != 200){
-        await interaction.editReply((await res.json()).error + ": " + res.statusText)
-        return
+        discord_link_cache.set(interaction.user.id, {user_id : author_id, default_group_id : group_id})
+        users_active_groups.set(author_id, {group_id : group_id, destroy_on_next : false})
+
+        if(link_res.status != 200){
+            await interaction.editReply((await res.json()).error + ": " + res.statusText)
+            return
+        }
     }
 
     const embed = new EmbedBuilder()
@@ -223,22 +298,24 @@ async function on_group_join_subcommand(interaction: ChatInputCommandInteraction
 
     const {group_name} = await res.json()
 
-    const link_res = await fetch(base_url + "discord/set_user_default_group", {
-        method : "POST",
-        credentials: "include",
-        headers: base_header,
-        body : JSON.stringify({
-            "group_id" : group_id,
-            "discord_id" : interaction.user.id,
-            "author_id" : author_id,
+    if(await get_user_active_group(author_id) == undefined){
+        const link_res = await fetch(base_url + "discord/set_user_default_group", {
+            method : "POST",
+            credentials: "include",
+            headers: base_header,
+            body : JSON.stringify({
+                "group_id" : group_id,
+                "discord_id" : interaction.user.id,
+                "author_id" : author_id,
+            })
         })
-    })
-    discord_link_cache.set(interaction.user.id, {user_id : author_id, default_group_id : group_id})
-    users_active_groups.set(author_id, group_id)
+        discord_link_cache.set(interaction.user.id, {user_id : author_id, default_group_id : group_id})
+        users_active_groups.set(author_id, {group_id : group_id, destroy_on_next : false})
 
-    if(link_res.status != 200){
-        await interaction.editReply((await res.json()).error + ": " + res.statusText)
-        return
+        if(link_res.status != 200){
+            await interaction.editReply((await res.json()).error + ": " + res.statusText)
+            return
+        }
     }
 
     const embed = new EmbedBuilder()
@@ -262,7 +339,7 @@ async function on_group_kick_subcommand(interaction: ChatInputCommandInteraction
 
     let other_user = interaction.options.getUser("user");
     let user_id = await get_user_id_from_discord_id(other_user?.id)
-    if(user_id == undefined){
+    if(user_id == undefined || other_user == null){
         await interaction.editReply("The user your mentioned was not registered!")
         return
     }
@@ -290,13 +367,13 @@ async function on_group_kick_subcommand(interaction: ChatInputCommandInteraction
             credentials: "include",
             headers: base_header,
             body: JSON.stringify({
-                "group_id": group_id,
+                "group_id": undefined,
                 "discord_id": interaction.user.id,
                 "author_id": author_id,
             })
         })
-        discord_link_cache.set(interaction.user.id, {user_id: author_id, default_group_id: group_id})
-        users_active_groups.set(author_id, group_id)
+        discord_link_cache.delete(other_user.id)
+        users_active_groups.delete(user_id)
         
         if(link_res.status != 200){
             await interaction.editReply((await res.json()).error + ": " + res.statusText)
@@ -625,6 +702,7 @@ async function on_info_user_subcommand(interaction: ChatInputCommandInteraction,
     
     let active_group_id = await get_user_active_group(author_id)
     let active_group_name = get_key_from_first_value(active_group_id, groups)
+    console.log(active_group_id)
 
     let fields = []
     fields.push({ name: '\u200B', value: '\u200B' })
@@ -686,7 +764,7 @@ async function get_user_id_from_discord_id(discord_id : string | undefined) {
 async function get_user_active_group(user_id : string){
     
     if(users_active_groups.has(user_id)){
-        return users_active_groups.get(user_id)
+        return users_active_groups.get(user_id)?.group_id
     }
     
     //The user had no active group, send the default group back and set it as active
@@ -695,7 +773,7 @@ async function get_user_active_group(user_id : string){
              if(link.default_group_id == null){
                  return undefined
              }
-             users_active_groups.set(user_id, link.default_group_id)
+             users_active_groups.set(user_id, {group_id: link.default_group_id, destroy_on_next: false})
              return link.default_group_id
          }
      }
@@ -721,9 +799,46 @@ async function get_display_name_from_user_id(user_id :string){
 
 function get_key_from_first_value(value :any, map : any) {
     for (let key in map){
-        if(map[key] == value){
+        if(String(map[key])  == String(value)){
             return key
         }
     }
     return undefined
 }
+
+async function get_group_id_from_name(user_id : string, group_name : string){
+    const res = await fetch(base_url + "get_user_info", {
+        method : "POST",
+        credentials: "include",
+        headers: base_header,
+        body : JSON.stringify({
+            "user_id" : user_id,
+            "author_id" : user_id,
+        })
+    })
+
+    if(res.status != 200){
+        console.log(res.statusText)
+        console.log(await res.json())
+        return undefined
+    }
+
+    let {user} = await res.json()
+    let {groups} = user
+    groups = JSON.parse(groups)
+    let group_id = groups[group_name]
+    return group_id
+}
+
+function clear_active_groups() {
+    for (let entry of users_active_groups){
+        let group = entry[1]
+        if(group == undefined || group.destroy_on_next){
+            users_active_groups.delete(entry[0])
+            continue
+        }
+        users_active_groups.set(entry[0], {group_id: group.group_id, destroy_on_next: true})
+    }
+}
+const clear_interval = 5400000; // 1.5 hours in millis
+setInterval(clear_active_groups, clear_interval);
