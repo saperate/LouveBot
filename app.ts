@@ -542,7 +542,64 @@ async function on_info_transactions_user_subcommand(interaction: ChatInputComman
 }
 
 async function on_info_transactions_group_subcommand(interaction: ChatInputCommandInteraction, author_id : string) {
+    await interaction.reply("Processing...")
 
+    let amount = interaction.options.getInteger("amount")
+    if(amount == undefined){
+        amount = 5
+    }
+
+    let group_id = await get_user_active_group(author_id)
+    if(group_id == null){
+        await interaction.editReply("You do not have an active group!")
+        return
+    }
+
+    const res = await fetch(base_url + "get_group_transactions", {
+        method : "POST",
+        credentials: "include",
+        headers: base_header,
+        body : JSON.stringify({
+            "group_id" : group_id,
+            "amount" : amount,
+            "author_id" : author_id
+        })
+    })
+
+    if(res.status != 200){
+        await interaction.editReply((await res.json()).error + ": " + res.statusText)
+        return
+    }
+
+    let {group_name, transactions} = await res.json()
+
+    let fields = []
+    fields.push({ name: '\u200B', value: '\u200B' })
+    for (let transaction of transactions){
+        let username = await get_display_name_from_user_id(transaction.user_id)
+        if(username == undefined){
+            username = transaction.user_id
+        }
+        
+        let author_username = await get_display_name_from_user_id(transaction.author_id)
+        if(author_username == undefined){
+            author_username = author_id
+        }
+
+
+        fields.push({name : "User: " + username, value: "Author: " + author_username, inline: false})
+        fields.push({name : "Reason:", value: String(transaction.reason) + " ", inline: false})
+        fields.push({name : "Amount: " + String(transaction.amount), value: "\u200B ", inline: true})
+    }
+    fields.push({ name: '\u200B', value: '\u200B' })
+
+    const embed = new EmbedBuilder()
+        .setColor(0xAAAAAA)
+        .setTitle(group_name + '\'s last '+ amount +' transactions')
+        .setDescription(" ")
+        .addFields(fields)
+        .setTimestamp()
+    await interaction.editReply({content: null, embeds: [embed]})
 }
 
 async function on_info_user_subcommand(interaction: ChatInputCommandInteraction, author_id : string) {
